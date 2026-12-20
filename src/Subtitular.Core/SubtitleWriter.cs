@@ -256,18 +256,32 @@ public static class SubtitleWriter
         return result;
     }
 
-    /// <summary>Trozos de como máximo 42 caracteres; el corte no cae en mitad de un par sustituto (emoji, CJK extendido), que saldría como «�».</summary>
+    /// <summary>Trozos de hasta 42 unidades UTF-16 que mantienen enteros los grafemas que caben en una línea.</summary>
     private static IEnumerable<(int Start, int Length)> Chunks(string token)
     {
-        for (int start = 0; start < token.Length;)
+        int start = 0;
+        int end = 0;
+        while (token.Length - start > MaxLineLength)
         {
-            int length = Math.Min(MaxLineLength, token.Length - start);
-            if (start + length < token.Length && char.IsSurrogatePair(token, start + length - 1))
+            int next = end + StringInfo.GetNextTextElementLength(token, end);
+            if (next - start > MaxLineLength && end > start)
             {
-                length--;
+                yield return (start, end - start);
+                start = end;
             }
-            yield return (start, length);
-            start += length;
+
+            // Si un solo grafema supera el límite, hay que partirlo sin romper pares sustitutos.
+            while (next - start > MaxLineLength)
+            {
+                int length = char.IsSurrogatePair(token, start + MaxLineLength - 1) ? MaxLineLength - 1 : MaxLineLength;
+                yield return (start, length);
+                start += length;
+            }
+            end = next;
+        }
+        if (start < token.Length)
+        {
+            yield return (start, token.Length - start);
         }
     }
 

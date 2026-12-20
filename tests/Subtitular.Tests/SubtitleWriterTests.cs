@@ -511,6 +511,36 @@ public sealed class SubtitleWriterTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Long_token_keeps_a_combining_accent_with_its_letter(bool timedWords)
+    {
+        string prefix = new('x', 41);
+        string token = prefix + "a\u0301bc";
+        TranscriptSegment segment = timedWords
+            ? new(0.0, 6.0, token, [new TranscriptWord(0.0, 6.0, token)])
+            : new(0.0, 6.0, token);
+
+        SubtitleCue cue = Assert.Single(SubtitleWriter.BuildCues(new Transcript("es", "cpu", [segment])));
+
+        Assert.Equal([prefix, "a\u0301bc"], cue.Lines);
+        Assert.Equal(token, string.Concat(cue.Lines));
+        Assert.All(cue.Lines, line => Assert.True(line.Length <= SubtitleWriter.MaxLineLength));
+    }
+
+    [Fact]
+    public void A_single_text_element_longer_than_a_line_still_respects_the_limit()
+    {
+        string token = "a" + new string('\u0301', 43);
+        Transcript transcript = new("es", "cpu", [new TranscriptSegment(0.0, 6.0, token)]);
+
+        SubtitleCue cue = Assert.Single(SubtitleWriter.BuildCues(transcript));
+
+        Assert.Equal(token, string.Concat(cue.Lines));
+        Assert.All(cue.Lines, line => Assert.True(line.Length <= SubtitleWriter.MaxLineLength));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Long_token_is_never_cut_through_a_surrogate_pair(bool timedWords)
     {
         // Una letra y 30 emojis de dos unidades UTF-16: el corte a los 42 caería en mitad de un par y el archivo saldría con «�».
